@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>黑白棋 Othello</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --wood-dark: #5c3a1e;
+    --wood-mid: #7a4f2e;
+    --wood-light: #a0673a;
+    --board-green: #1a5c2a;
+    --board-line: #2d7a40;
+    --cell-hover: rgba(255,255,255,0.12);
+    --black-piece: #1a1a1a;
+    --white-piece: #f0ece4;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --cream: #f5efe0;
+    --shadow-deep: rgba(0,0,0,0.6);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    background: #2a1a0e;
+    background-image:
+      radial-gradient(ellipse at 20% 20%, #3d2510 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, #1a0d05 0%, transparent 50%),
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 60px,
+        rgba(255,255,255,0.012) 60px,
+        rgba(255,255,255,0.012) 61px
+      ),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 60px,
+        rgba(255,255,255,0.012) 60px,
+        rgba(255,255,255,0.012) 61px
+      );
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Noto Serif TC', serif;
+    padding: 20px;
+    gap: 20px;
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 900;
+    color: var(--gold-light);
+    letter-spacing: 0.05em;
+    text-shadow: 0 2px 20px rgba(201,168,76,0.4), 0 0 60px rgba(201,168,76,0.15);
+    position: relative;
+  }
+  h1 span {
+    font-size: 0.45em;
+    display: block;
+    text-align: center;
+    letter-spacing: 0.4em;
+    color: var(--gold);
+    font-family: 'Noto Serif TC', serif;
+    font-weight: 400;
+    opacity: 0.85;
+    margin-top: 2px;
+  }
+
+  .scoreboard {
+    display: flex;
+    gap: 32px;
+    align-items: center;
+  }
+
+  .score-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, rgba(201,168,76,0.12), rgba(201,168,76,0.04));
+    border: 1px solid rgba(201,168,76,0.25);
+    border-radius: 12px;
+    padding: 12px 24px;
+    min-width: 110px;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .score-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 60%, rgba(201,168,76,0.06));
+    pointer-events: none;
+  }
+  .score-card.active {
+    border-color: var(--gold);
+    box-shadow: 0 0 20px rgba(201,168,76,0.3), inset 0 0 20px rgba(201,168,76,0.05);
+    transform: scale(1.04);
+  }
+  .score-card.active::after {
+    content: '▶ 輪到你';
+    position: absolute;
+    bottom: -2px;
+    right: 6px;
+    font-size: 0.6rem;
+    color: var(--gold);
+    letter-spacing: 0.05em;
+    opacity: 0.8;
+  }
+
+  .piece-indicator {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.5);
+  }
+  .piece-indicator.black {
+    background: radial-gradient(circle at 38% 35%, #555 0%, #1a1a1a 60%);
+  }
+  .piece-indicator.white {
+    background: radial-gradient(circle at 38% 35%, #fff 0%, #d8d4cc 60%);
+  }
+
+  .score-label {
+    font-size: 0.72rem;
+    color: rgba(245,239,224,0.55);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .score-number {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--cream);
+    font-family: 'Playfair Display', serif;
+    line-height: 1;
+  }
+
+  .score-divider {
+    font-size: 1.5rem;
+    color: rgba(201,168,76,0.4);
+    font-family: 'Playfair Display', serif;
+  }
+
+  /* BOARD */
+  .board-wrapper {
+    position: relative;
+  }
+
+  .board-frame {
+    background:
+      linear-gradient(135deg, #8a5a2e 0%, #6b4020 25%, #7a4f2e 50%, #5c3a1e 75%, #6b4020 100%);
+    border-radius: 8px;
+    padding: 18px;
+    box-shadow:
+      0 20px 60px rgba(0,0,0,0.7),
+      0 4px 0 #3d2510,
+      inset 0 1px 0 rgba(255,255,255,0.15),
+      inset 0 -2px 4px rgba(0,0,0,0.4);
+    position: relative;
+  }
+
+  /* Wood grain texture overlay */
+  .board-frame::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    background-image: repeating-linear-gradient(
+      5deg,
+      transparent 0px,
+      transparent 8px,
+      rgba(0,0,0,0.04) 8px,
+      rgba(0,0,0,0.04) 9px,
+      transparent 9px,
+      transparent 18px,
+      rgba(255,255,255,0.025) 18px,
+      rgba(255,255,255,0.025) 19px
+    );
+    pointer-events: none;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    background: var(--board-green);
+    background-image:
+      linear-gradient(135deg, #1e6b30 0%, #1a5c2a 40%, #164e24 100%);
+    width: min(480px, 90vw);
+    height: min(480px, 90vw);
+    border: 3px solid rgba(0,0,0,0.5);
+    border-radius: 2px;
+    box-shadow:
+      inset 0 0 40px rgba(0,0,0,0.35),
+      inset 0 0 8px rgba(0,0,0,0.2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Grid lines */
+  .board::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent calc(12.5% - 1px), rgba(0,0,0,0.25) calc(12.5% - 1px), rgba(0,0,0,0.25) 12.5%),
+      repeating-linear-gradient(90deg, transparent, transparent calc(12.5% - 1px), rgba(0,0,0,0.25) calc(12.5% - 1px), rgba(0,0,0,0.25) 12.5%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Star points */
+  .board::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle 3px at 37.5% 37.5%, rgba(0,0,0,0.4) 50%, transparent 50%),
+      radial-gradient(circle 3px at 62.5% 37.5%, rgba(0,0,0,0.4) 50%, transparent 50%),
+      radial-gradient(circle 3px at 37.5% 62.5%, rgba(0,0,0,0.4) 50%, transparent 50%),
+      radial-gradient(circle 3px at 62.5% 62.5%, rgba(0,0,0,0.4) 50%, transparent 50%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .cell {
+    position: relative;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    transition: background 0.15s;
+  }
+  .cell:hover {
+    background: var(--cell-hover);
+  }
+  .cell.valid-move::before {
+    content: '';
+    position: absolute;
+    width: 28%;
+    height: 28%;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    pointer-events: none;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.3); opacity: 0.9; }
+  }
+
+  .piece {
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    position: relative;
+    transition: transform 0.08s ease;
+    will-change: transform;
+  }
+  .piece.black {
+    background: radial-gradient(circle at 38% 32%, #6a6a6a 0%, #2a2a2a 30%, #0d0d0d 70%);
+    box-shadow:
+      0 3px 8px rgba(0,0,0,0.6),
+      0 1px 2px rgba(0,0,0,0.5),
+      inset 0 1px 2px rgba(255,255,255,0.08);
+  }
+  .piece.white {
+    background: radial-gradient(circle at 38% 32%, #ffffff 0%, #f0ece4 40%, #d8d4cc 80%);
+    box-shadow:
+      0 3px 8px rgba(0,0,0,0.4),
+      0 1px 2px rgba(0,0,0,0.3),
+      inset 0 1px 2px rgba(255,255,255,0.9);
+  }
+  .piece.flip-to-black {
+    animation: flipToBlack 0.35s ease forwards;
+  }
+  .piece.flip-to-white {
+    animation: flipToWhite 0.35s ease forwards;
+  }
+  .piece.place {
+    animation: placePiece 0.2s cubic-bezier(0.34,1.56,0.64,1) forwards;
+  }
+
+  @keyframes placePiece {
+    0% { transform: scale(0) translateY(-8px); opacity: 0; }
+    100% { transform: scale(1) translateY(0); opacity: 1; }
+  }
+  @keyframes flipToBlack {
+    0%   { transform: scaleX(1) scaleY(1); }
+    40%  { transform: scaleX(0.08) scaleY(0.92); background: radial-gradient(circle at 38% 32%, #fff 0%, #f0ece4 40%, #d8d4cc 80%); }
+    60%  { transform: scaleX(0.08) scaleY(0.92); background: radial-gradient(circle at 38% 32%, #6a6a6a 0%, #2a2a2a 30%, #0d0d0d 70%); }
+    100% { transform: scaleX(1) scaleY(1); }
+  }
+  @keyframes flipToWhite {
+    0%   { transform: scaleX(1) scaleY(1); }
+    40%  { transform: scaleX(0.08) scaleY(0.92); background: radial-gradient(circle at 38% 32%, #6a6a6a 0%, #2a2a2a 30%, #0d0d0d 70%); }
+    60%  { transform: scaleX(0.08) scaleY(0.92); background: radial-gradient(circle at 38% 32%, #fff 0%, #f0ece4 40%, #d8d4cc 80%); }
+    100% { transform: scaleX(1) scaleY(1); }
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 10px 24px;
+    border: 1px solid rgba(201,168,76,0.4);
+    background: linear-gradient(135deg, rgba(201,168,76,0.15), rgba(201,168,76,0.05));
+    color: var(--gold-light);
+    font-family: 'Noto Serif TC', serif;
+    font-size: 0.88rem;
+    letter-spacing: 0.1em;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .btn:hover {
+    background: linear-gradient(135deg, rgba(201,168,76,0.3), rgba(201,168,76,0.15));
+    border-color: var(--gold);
+    box-shadow: 0 0 14px rgba(201,168,76,0.2);
+    transform: translateY(-1px);
+  }
+  .btn:active { transform: translateY(0); }
+
+  .status-msg {
+    font-size: 0.85rem;
+    color: rgba(245,239,224,0.55);
+    letter-spacing: 0.1em;
+    min-height: 1.4em;
+    text-align: center;
+  }
+  .status-msg.highlight {
+    color: var(--gold-light);
+    font-weight: 700;
+  }
+
+  /* Game over overlay */
+  .overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(10,5,2,0.88);
+    border-radius: 2px;
+    z-index: 100;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    backdrop-filter: blur(3px);
+  }
+  .overlay.show { display: flex; }
+  .overlay-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.8rem, 6vw, 2.8rem);
+    font-weight: 900;
+    color: var(--gold-light);
+    text-shadow: 0 0 30px rgba(201,168,76,0.5);
+    text-align: center;
+  }
+  .overlay-sub {
+    font-size: 1rem;
+    color: rgba(245,239,224,0.7);
+    letter-spacing: 0.2em;
+    text-align: center;
+  }
+  .overlay .btn {
+    margin-top: 8px;
+    padding: 12px 32px;
+    font-size: 1rem;
+  }
+
+  /* Mode selector */
+  .mode-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .mode-label {
+    font-size: 0.78rem;
+    color: rgba(245,239,224,0.45);
+    letter-spacing: 0.12em;
+  }
+  .mode-btn {
+    padding: 5px 14px;
+    border: 1px solid rgba(201,168,76,0.2);
+    background: transparent;
+    color: rgba(245,239,224,0.5);
+    font-family: 'Noto Serif TC', serif;
+    font-size: 0.78rem;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+  .mode-btn.active, .mode-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold-light);
+    background: rgba(201,168,76,0.1);
+  }
+
+  @media (max-width: 500px) {
+    .scoreboard { gap: 16px; }
+    .score-card { padding: 10px 16px; min-width: 90px; }
+    .score-number { font-size: 1.6rem; }
+    .controls { flex-wrap: wrap; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<h1>黑白棋<span>OTHELLO</span></h1>
+
+<div class="scoreboard">
+  <div class="score-card" id="card-black">
+    <div class="piece-indicator black"></div>
+    <div class="score-label">黑方</div>
+    <div class="score-number" id="score-black">2</div>
+  </div>
+  <div class="score-divider">⁞</div>
+  <div class="score-card" id="card-white">
+    <div class="piece-indicator white"></div>
+    <div class="score-label">白方</div>
+    <div class="score-number" id="score-white">2</div>
+  </div>
+</div>
+
+<div class="mode-bar">
+  <span class="mode-label">模式：</span>
+  <button class="mode-btn active" id="mode-pvp" onclick="setMode('pvp')">雙人對戰</button>
+  <button class="mode-btn" id="mode-ai" onclick="setMode('ai')">對戰電腦</button>
+</div>
+
+<div class="board-wrapper">
+  <div class="board-frame">
+    <div class="board" id="board"></div>
+    <div class="overlay" id="overlay">
+      <div class="overlay-title" id="overlay-title">遊戲結束</div>
+      <div class="overlay-sub" id="overlay-sub">黑方獲勝！</div>
+      <button class="btn" onclick="initGame()">再來一局</button>
+    </div>
+  </div>
+</div>
+
+<div class="status-msg" id="status">黑方先手</div>
+
+<div class="controls">
+  <button class="btn" onclick="initGame()">重新開始</button>
+  <button class="btn" onclick="undoMove()">悔棋</button>
+</div>
+
+<script>
+const EMPTY = 0, BLACK = 1, WHITE = 2;
+const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+
+let board, current, gameOver, mode, history;
+let aiThinking = false;
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('mode-pvp').classList.toggle('active', m === 'pvp');
+  document.getElementById('mode-ai').classList.toggle('active', m === 'ai');
+  initGame();
+}
+
+function initGame() {
+  board = Array.from({length:8}, () => Array(8).fill(EMPTY));
+  board[3][3] = WHITE; board[3][4] = BLACK;
+  board[4][3] = BLACK; board[4][4] = WHITE;
+  current = BLACK;
+  gameOver = false;
+  history = [];
+  aiThinking = false;
+  document.getElementById('overlay').classList.remove('show');
+  renderBoard();
+  updateScore();
+  updateStatus();
+}
+
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  const valid = getValidMoves(board, current);
+  const validSet = new Set(valid.map(([r,c]) => r*8+c));
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r; cell.dataset.c = c;
+
+      if (board[r][c] !== EMPTY) {
+        const piece = document.createElement('div');
+        piece.className = 'piece ' + (board[r][c] === BLACK ? 'black' : 'white');
+        cell.appendChild(piece);
+      } else if (validSet.has(r*8+c) && !gameOver) {
+        cell.classList.add('valid-move');
+      }
+
+      cell.addEventListener('click', () => handleClick(r, c));
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+function handleClick(r, c) {
+  if (gameOver || aiThinking) return;
+  if (mode === 'ai' && current === WHITE) return;
+
+  const valid = getValidMoves(board, current);
+  if (!valid.some(([vr,vc]) => vr===r && vc===c)) return;
+
+  makeMove(r, c);
+}
+
+function makeMove(r, c) {
+  history.push({ board: board.map(row=>[...row]), current });
+  const flipped = applyMove(board, r, c, current);
+  animateMove(r, c, flipped, current);
+  current = current === BLACK ? WHITE : BLACK;
+
+  // Check next player
+  const nextMoves = getValidMoves(board, current);
+  if (nextMoves.length === 0) {
+    const oppMoves = getValidMoves(board, current===BLACK?WHITE:BLACK);
+    if (oppMoves.length === 0) {
+      endGame();
+      return;
+    } else {
+      current = current === BLACK ? WHITE : BLACK;
+      updateStatus(`對方無路可走，換手！`);
+    }
+  }
+
+  updateScore();
+  updateStatus();
+
+  if (mode === 'ai' && current === WHITE && !gameOver) {
+    aiThinking = true;
+    renderBoard(); // update UI first
+    setTimeout(() => {
+      doAI();
+      aiThinking = false;
+    }, 500);
+  } else {
+    renderBoard();
+  }
+}
+
+function animateMove(r, c, flipped, color) {
+  // Animate through DOM after a slight delay (render will rebuild)
+  // We'll handle in renderBoard with CSS classes via a queue
+}
+
+function applyMove(b, r, c, color) {
+  const opp = color === BLACK ? WHITE : BLACK;
+  const toFlip = [];
+  for (const [dr, dc] of DIRS) {
+    let line = [];
+    let nr = r+dr, nc = c+dc;
+    while (nr>=0 && nr<8 && nc>=0 && nc<8 && b[nr][nc]===opp) {
+      line.push([nr,nc]); nr+=dr; nc+=dc;
+    }
+    if (line.length && nr>=0 && nr<8 && nc>=0 && nc<8 && b[nr][nc]===color) {
+      toFlip.push(...line);
+    }
+  }
+  b[r][c] = color;
+  toFlip.forEach(([fr,fc]) => b[fr][fc] = color);
+  return toFlip;
+}
+
+function getValidMoves(b, color) {
+  const opp = color === BLACK ? WHITE : BLACK;
+  const moves = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (b[r][c] !== EMPTY) continue;
+      for (const [dr,dc] of DIRS) {
+        let line = [];
+        let nr = r+dr, nc = c+dc;
+        while (nr>=0 && nr<8 && nc>=0 && nc<8 && b[nr][nc]===opp) {
+          line.push([nr,nc]); nr+=dr; nc+=dc;
+        }
+        if (line.length && nr>=0 && nr<8 && nc>=0 && nc<8 && b[nr][nc]===color) {
+          moves.push([r,c]); break;
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function doAI() {
+  const b = board.map(row=>[...row]);
+  const move = getBestMove(b, WHITE, 4);
+  if (move) makeMove(move[0], move[1]);
+}
+
+// Minimax with alpha-beta
+const WEIGHTS = [
+  [120,-20, 20,  5,  5, 20,-20,120],
+  [-20,-40, -5, -5, -5, -5,-40,-20],
+  [ 20, -5, 15,  3,  3, 15, -5, 20],
+  [  5, -5,  3,  3,  3,  3, -5,  5],
+  [  5, -5,  3,  3,  3,  3, -5,  5],
+  [ 20, -5, 15,  3,  3, 15, -5, 20],
+  [-20,-40, -5, -5, -5, -5,-40,-20],
+  [120,-20, 20,  5,  5, 20,-20,120]
+];
+
+function evalBoard(b) {
+  let score = 0;
+  for (let r=0; r<8; r++)
+    for (let c=0; c<8; c++) {
+      if (b[r][c]===WHITE) score += WEIGHTS[r][c];
+      else if (b[r][c]===BLACK) score -= WEIGHTS[r][c];
+    }
+  score += (getValidMoves(b,WHITE).length - getValidMoves(b,BLACK).length) * 5;
+  return score;
+}
+
+function getBestMove(b, color, depth) {
+  const moves = getValidMoves(b, color);
+  if (!moves.length) return null;
+  let best = null, bestScore = -Infinity;
+  for (const [r,c] of moves) {
+    const nb = b.map(row=>[...row]);
+    applyMove(nb, r, c, color);
+    const score = minimax(nb, depth-1, -Infinity, Infinity, false);
+    if (score > bestScore) { bestScore = score; best = [r,c]; }
+  }
+  return best;
+}
+
+function minimax(b, depth, alpha, beta, maximizing) {
+  const color = maximizing ? WHITE : BLACK;
+  const moves = getValidMoves(b, color);
+  if (depth === 0 || moves.length === 0) return evalBoard(b);
+  if (maximizing) {
+    let val = -Infinity;
+    for (const [r,c] of moves) {
+      const nb = b.map(row=>[...row]);
+      applyMove(nb, r, c, WHITE);
+      val = Math.max(val, minimax(nb, depth-1, alpha, beta, false));
+      alpha = Math.max(alpha, val);
+      if (beta <= alpha) break;
+    }
+    return val;
+  } else {
+    let val = Infinity;
+    for (const [r,c] of moves) {
+      const nb = b.map(row=>[...row]);
+      applyMove(nb, r, c, BLACK);
+      val = Math.min(val, minimax(nb, depth-1, alpha, beta, true));
+      beta = Math.min(beta, val);
+      if (beta <= alpha) break;
+    }
+    return val;
+  }
+}
+
+function undoMove() {
+  if (!history.length || aiThinking) return;
+  // In AI mode, undo 2 moves
+  const steps = (mode === 'ai' && history.length >= 2) ? 2 : 1;
+  for (let i = 0; i < steps && history.length; i++) {
+    const prev = history.pop();
+    board = prev.board;
+    current = prev.current;
+  }
+  gameOver = false;
+  document.getElementById('overlay').classList.remove('show');
+  renderBoard();
+  updateScore();
+  updateStatus();
+}
+
+function updateScore() {
+  let b=0, w=0;
+  board.forEach(row => row.forEach(v => { if(v===BLACK) b++; else if(v===WHITE) w++; }));
+  document.getElementById('score-black').textContent = b;
+  document.getElementById('score-white').textContent = w;
+  document.getElementById('card-black').classList.toggle('active', current===BLACK && !gameOver);
+  document.getElementById('card-white').classList.toggle('active', current===WHITE && !gameOver);
+}
+
+function updateStatus(msg) {
+  const el = document.getElementById('status');
+  if (msg) {
+    el.textContent = msg;
+    el.className = 'status-msg highlight';
+    setTimeout(() => updateStatus(), 2000);
+    return;
+  }
+  if (gameOver) return;
+  const names = { [BLACK]: mode==='ai'?'玩家（黑方）':'黑方', [WHITE]: mode==='ai'?'電腦（白方）':'白方' };
+  el.textContent = `${names[current]} 下棋中…`;
+  el.className = 'status-msg';
+}
+
+function endGame() {
+  gameOver = true;
+  let b=0, w=0;
+  board.forEach(row => row.forEach(v => { if(v===BLACK) b++; else if(v===WHITE) w++; }));
+  updateScore();
+  renderBoard();
+
+  const overlay = document.getElementById('overlay');
+  const title = document.getElementById('overlay-title');
+  const sub = document.getElementById('overlay-sub');
+
+  overlay.classList.add('show');
+  if (b > w) {
+    title.textContent = mode==='ai' ? '🎉 你贏了！' : '黑方獲勝！';
+    sub.textContent = `黑 ${b} : ${w} 白`;
+  } else if (w > b) {
+    title.textContent = mode==='ai' ? '💡 電腦獲勝' : '白方獲勝！';
+    sub.textContent = `白 ${w} : ${b} 黑`;
+  } else {
+    title.textContent = '平局！';
+    sub.textContent = `${b} : ${w}`;
+  }
+
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = '遊戲結束';
+  statusEl.className = 'status-msg highlight';
+}
+
+// Animate flips properly with requestAnimationFrame
+const origRenderBoard = renderBoard;
+let pendingFlips = [];
+
+function renderBoardWithAnimation(newPiece, flipped, color) {
+  const boardEl = document.getElementById('board');
+  const cells = boardEl.querySelectorAll('.cell');
+  const valid = getValidMoves(board, current);
+  const validSet = new Set(valid.map(([r,c]) => r*8+c));
+
+  cells.forEach(cell => {
+    const r = +cell.dataset.r, c = +cell.dataset.c;
+    const idx = r*8+c;
+    cell.classList.remove('valid-move');
+
+    if (board[r][c] !== EMPTY) {
+      let pieceEl = cell.querySelector('.piece');
+      if (!pieceEl) {
+        pieceEl = document.createElement('div');
+        pieceEl.className = 'piece ' + (board[r][c]===BLACK?'black':'white');
+        cell.innerHTML = '';
+        cell.appendChild(pieceEl);
+      }
+      // Check if this is newly placed or flipped
+      if (newPiece && r===newPiece[0] && c===newPiece[1]) {
+        pieceEl.className = 'piece ' + (color===BLACK?'black':'white') + ' place';
+      } else if (flipped && flipped.some(([fr,fc])=>fr===r&&fc===c)) {
+        pieceEl.className = 'piece ' + (board[r][c]===BLACK?'flip-to-black':'flip-to-white');
+      }
+    } else {
+      cell.innerHTML = '';
+      if (validSet.has(idx) && !gameOver) cell.classList.add('valid-move');
+    }
+  });
+}
+
+// Override renderBoard to use animation version when possible
+function renderBoardAnimated(newPiece, flipped, color) {
+  const boardEl = document.getElementById('board');
+  if (!boardEl.children.length) {
+    renderBoard();
+    return;
+  }
+  renderBoardWithAnimation(newPiece, flipped, color);
+  updateScore();
+}
+
+// Patch makeMove to use animations
+const _makeMove = makeMove;
+
+// Reinitialize
+mode = 'pvp';
+initGame();
+</script>
+</body>
+</html>
